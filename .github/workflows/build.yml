@@ -32,20 +32,20 @@ jobs:
         run: cargo test --workspace
       - name: build release
         run: cargo build --release
-      - name: AppImage
+      - name: AppImage (dans le conteneur de build, identique au local Podman)
         run: |
-          # appimagetool a besoin de FUSE pour assembler le squashfs sur le runner CI
-          sudo apt-get update
-          sudo apt-get install -y libfuse2t64 fuse3 squashfs-tools appstream
-          bash packaging/linux/build_appdir.sh
-          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
-          chmod +x appimagetool
-          ./appimagetool AppDir dist/blocnote-x86_64.AppImage
-          sha256sum dist/blocnote-x86_64.AppImage > dist/blocnote-x86_64.AppImage.sha256
-      - name: smoke test (CLI --version)
-        run: |
-          chmod +x dist/blocnote-x86_64.AppImage
-          ./dist/blocnote-x86_64.AppImage --version
+          # Sur le runner, appimagetool échoue (sfs_mksquashfs / FUSE) ; dans le
+          # conteneur (APPIMAGE_EXTRACT_AND_RUN=1, appimagetool embarqué) ça marche.
+          docker build -q -t blocnote-dev -f Containerfile .
+          mkdir -p dist
+          docker run --rm -v "$PWD":/workspace -w /workspace blocnote-dev bash -c '
+            set -e
+            bash packaging/linux/build_appdir.sh
+            appimagetool AppDir dist/blocnote-x86_64.AppImage
+            sha256sum dist/blocnote-x86_64.AppImage > dist/blocnote-x86_64.AppImage.sha256
+            chmod +x dist/blocnote-x86_64.AppImage
+            ./dist/blocnote-x86_64.AppImage --version   # smoke test CLI'
+          sudo chown -R "$(id -u):$(id -g)" dist AppDir
       - uses: actions/upload-artifact@v7
         with:
           name: blocnote-linux-x64
