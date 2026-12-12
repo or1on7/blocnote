@@ -83,13 +83,17 @@ crates/
 - `ConfigManager` : préférences utilisateur (JSON via le crate `dirs` : XDG / %APPDATA%).
 - Les I/O lourdes (recherche multi-fichiers, chargement de gros fichiers) tournent hors du thread UI (threads std + canaux `mpsc`).
 
-## 7. Expérience utilisateur (GUI)
+## 7. Expérience utilisateur (GUI) — inspirée de Notepad++
 
-- Barre de menus, barre d'outils, zone d'onglets, barre d'état (ligne:colonne, encodage, fin de ligne, mode insertion/écrasement).
-- Raccourcis standards et rémapables ; navigation 100 % clavier possible.
-- Thème clair/sombre suivant le système d'exploitation.
-- Internationalisation FR/EN.
-- Accessibilité : contrastes suffisants, tailles de police ajustables, focus clavier visible.
+- **Barre de menus** (Fichier / Édition / Recherche / Affichage / Aide) avec raccourcis affichés.
+- **Barre d'outils à icônes** avec infobulles : nouveau, ouvrir, enregistrer, enregistrer tout, annuler/rétablir, couper/copier/coller, rechercher.
+- **Onglets** en haut : nom du fichier, `●` si modifié, `⟳` si récupéré après crash ; fermeture par `×` ou clic milieu ; bouton `+` ; navigation Ctrl+Tab / Ctrl+Maj+Tab.
+- **Barre d'état** en bas : Ln/Col, taille en octets, encodage (modifiable), fin de ligne (modifiable), INS, 🔒 lecture seule, message d'état.
+- **Panneau latéral de recherche/remplacement** (Ctrl+F / Ctrl+H) : options casse et regex, remplacement global, recherche dans tous les onglets.
+- **Thème clair par défaut** (style Notepad++), thème sombre dans Affichage ; zoom Ctrl++ / Ctrl+- / Ctrl+0.
+- Fenêtre « À propos » ; confirmations avant fermeture/onglet avec modifications non enregistrées.
+- Raccourcis standards (Ctrl+N/O/S, Ctrl+Maj+S, Ctrl+W, Ctrl+Q…) ; navigation 100 % clavier possible.
+- Internationalisation FR/EN ; accessibilité : contrastes suffisants, zoom, focus clavier visible.
 
 ## 8. Qualité et tests
 

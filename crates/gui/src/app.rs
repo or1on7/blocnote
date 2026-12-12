@@ -1,5 +1,6 @@
-//! Fenêtre principale de BlocNote (egui) : onglets, menus, recherche, barre d'état,
-//! persistance de session et autosave branchées sur `blocnote-core`.
+//! Fenêtre principale de BlocNote (egui), inspirée de l'interface de Notepad++ :
+//! barre de menus, barre d'outils, onglets, panneau de recherche, barre d'état.
+//! La persistance (session + autosave) est branchée sur `blocnote-core`.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -21,19 +22,78 @@ struct Tab {
     pending_cursor: Option<(usize, usize)>,
 }
 
-/// Action demandée par un raccourci clavier.
+/// Action demandée par un raccourci clavier ou un bouton.
+/// Certaines variantes ne sont déclenchées que par les menus/boutons
+/// (les raccourcis globaux n'en construisent qu'une partie).
+#[allow(dead_code)]
+#[derive(Clone, Copy, PartialEq)]
 enum AppAction {
     New,
     Open,
     Save,
+    SaveAs,
+    SaveAll,
+    CloseTab,
+    NextTab,
+    PrevTab,
     Find,
+    Replace,
     Quit,
+    Cut,
+    Copy,
+    Paste,
+    Undo,
+    Redo,
+    SelectAll,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    ThemeLight,
+    ThemeDark,
+    About,
 }
 
 /// Action en attente de confirmation (modifications non enregistrées).
 enum Confirm {
     Quit,
     CloseTab(usize),
+}
+
+pub struct App {
+    tabs: Vec<Tab>,
+    active: usize,
+    next_id: u64,
+    config: Config,
+    config_manager: ConfigManager,
+    session_manager: SessionManager,
+    autosave: AutosaveManager,
+    last_autosave: Instant,
+    search_open: bool,
+    search_query: String,
+    replace_with: String,
+    last_counted_query: String,
+    search_count: usize,
+    all_tabs_counts: Vec<usize>,
+    /// Sélection courante de l'éditeur, en octets (start, end).
+    last_selection: Option<(usize, usize)>,
+    status_msg: String,
+    confirm: Option<Confirm>,
+    show_about: bool,
+    i18n: I18n,
+}
+
+/// Envoie un événement clavier à egui (les boutons Annuler/Couper/… simulent
+/// les raccourcis, consommés par le TextEdit qui a le focus).
+fn send_key(ctx: &egui::Context, key: egui::Key, modifiers: egui::Modifiers) {
+    ctx.input_mut(|i| {
+        i.events.push(egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        });
+    });
 }
 
 /// Convertit un index de caractères en (ligne, colonne), 0-based.
@@ -74,24 +134,12 @@ fn char_index_of_line_col(text: &str, line: usize, col: usize) -> usize {
     index
 }
 
-pub struct App {
-    tabs: Vec<Tab>,
-    active: usize,
-    next_id: u64,
-    config: Config,
-    config_manager: ConfigManager,
-    session_manager: SessionManager,
-    autosave: AutosaveManager,
-    last_autosave: Instant,
-    search_open: bool,
-    search_query: String,
-    replace_with: String,
-    last_counted_query: String,
-    search_count: usize,
-    all_tabs_counts: Vec<usize>,
-    status_msg: String,
-    confirm: Option<Confirm>,
-    i18n: I18n,
+/// Convertit un index de caractères en offset d'octets.
+fn char_to_byte(text: &str, char_index: usize) -> usize {
+    text.char_indices()
+        .nth(char_index)
+        .map(|(b, _)| b)
+        .unwrap_or(text.len())
 }
 
 impl App {
@@ -117,8 +165,10 @@ impl App {
             last_counted_query: String::new(),
             search_count: 0,
             all_tabs_counts: Vec::new(),
+            last_selection: None,
             status_msg: String::new(),
             confirm: None,
+            show_about: false,
             i18n,
         };
 
@@ -243,6 +293,18 @@ impl App {
         self.save_session();
     }
 
+    fn next_tab(&mut self, forward: bool) {
+        if self.tabs.len() < 2 {
+            return;
+        }
+        if forward {
+            self.active = (self.active + 1) % self.tabs.len();
+        } else {
+            self.active = (self.active + self.tabs.len() - 1) % self.tabs.len();
+        }
+        self.save_session();
+    }
+
     // ------------------------------------------------------------- enregistrement
 
     fn save_active(&mut self) {
@@ -308,6 +370,85 @@ impl App {
             }
         }
         self.status_msg = self.i18n.t("status_saved");
+        self.save_session();
+    }
+
+    // ------------------------------------------------------- couper/copier/coller
+
+    fn selection_or_cursor_bytes(&self) -> Option<(usize, usize)> {
+        if let Some(tab) = self.tabs.get(self.active) {
+            if let Some((a, b)) = self.last_selection {
+                return Some((a, b));
+            }
+            let c = tab.cursor?;
+            let ci = char_index_of_line_col(&tab.doc.text, c.0, c.1);
+            let byte = char_to_byte(&tab.doc.text, ci);
+            return Some((byte, byte));
+        }
+        None
+    }
+
+    fn copy_selection(&self) {
+        let Some((a, b)) = self.last_selection else {
+            return;
+        };
+        if let Some(tab) = self.tabs.get(self.active) {
+            if a < b {
+                if let Ok(mut cb) = arboard::Clipboard::new() {
+                    let _ = cb.set_text(tab.doc.text[a..b].to_string());
+                }
+            }
+        }
+    }
+
+    fn cut_selection(&mut self) {
+        let Some((a, b)) = self.last_selection else {
+            return;
+        };
+        if a >= b || self.tabs.is_empty() {
+            return;
+        }
+        let (clip, new_text, ci) = {
+            let tab = &self.tabs[self.active];
+            let s = tab.doc.text[a..b].to_string();
+            let mut t = tab.doc.text.clone();
+            t.replace_range(a..b, "");
+            let ci = t[..a].chars().count();
+            (s, t, ci)
+        };
+        if let Ok(mut cb) = arboard::Clipboard::new() {
+            let _ = cb.set_text(clip);
+        }
+        let tab = &mut self.tabs[self.active];
+        tab.doc.text = new_text;
+        tab.doc.modified = true;
+        tab.pending_cursor = Some(line_col_of(&tab.doc.text, ci));
+        self.last_selection = None;
+        self.save_session();
+    }
+
+    fn paste_clipboard(&mut self) {
+        let Ok(mut cb) = arboard::Clipboard::new() else {
+            return;
+        };
+        let Ok(text) = cb.get_text() else { return };
+        if text.is_empty() || self.tabs.is_empty() {
+            return;
+        }
+        let Some((a, b)) = self.selection_or_cursor_bytes() else {
+            return;
+        };
+        let (new_text, ci) = {
+            let tab = &self.tabs[self.active];
+            let mut t = tab.doc.text.clone();
+            t.replace_range(a..b, &text);
+            let ci = t[..a].chars().count() + text.chars().count();
+            (t, ci)
+        };
+        let tab = &mut self.tabs[self.active];
+        tab.doc.text = new_text;
+        tab.doc.modified = true;
+        tab.pending_cursor = Some(line_col_of(&tab.doc.text, ci));
         self.save_session();
     }
 
@@ -382,32 +523,95 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // --- thème (clair par défaut, façon Notepad++) ---
+        let visuals = if self.config.theme == "dark" {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        };
+        ctx.set_visuals(visuals);
+
         // --- raccourcis globaux ---
         let mut action: Option<AppAction> = None;
         ctx.input_mut(|i| {
             let ctrl = egui::Modifiers::CTRL;
-            if i.consume_shortcut(&egui::KeyboardShortcut::new(ctrl, egui::Key::N)) {
+            let ctrl_shift = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
+            let sc = |m: egui::Modifiers, k: egui::Key| egui::KeyboardShortcut::new(m, k);
+            if i.consume_shortcut(&sc(ctrl, egui::Key::N)) {
                 action = Some(AppAction::New);
             }
-            if i.consume_shortcut(&egui::KeyboardShortcut::new(ctrl, egui::Key::O)) {
+            if i.consume_shortcut(&sc(ctrl, egui::Key::O)) {
                 action = Some(AppAction::Open);
             }
-            if i.consume_shortcut(&egui::KeyboardShortcut::new(ctrl, egui::Key::S)) {
+            if i.consume_shortcut(&sc(ctrl, egui::Key::S)) {
                 action = Some(AppAction::Save);
             }
-            if i.consume_shortcut(&egui::KeyboardShortcut::new(ctrl, egui::Key::F)) {
+            if i.consume_shortcut(&sc(ctrl_shift, egui::Key::S)) {
+                action = Some(AppAction::SaveAs);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::W)) {
+                action = Some(AppAction::CloseTab);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::F)) {
                 action = Some(AppAction::Find);
             }
-            if i.consume_shortcut(&egui::KeyboardShortcut::new(ctrl, egui::Key::Q)) {
+            if i.consume_shortcut(&sc(ctrl, egui::Key::H)) {
+                action = Some(AppAction::Replace);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::Q)) {
                 action = Some(AppAction::Quit);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::Tab)) {
+                action = Some(AppAction::NextTab);
+            }
+            if i.consume_shortcut(&sc(ctrl_shift, egui::Key::Tab)) {
+                action = Some(AppAction::PrevTab);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::Equals)) {
+                action = Some(AppAction::ZoomIn);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::Minus)) {
+                action = Some(AppAction::ZoomOut);
+            }
+            if i.consume_shortcut(&sc(ctrl, egui::Key::Num0)) {
+                action = Some(AppAction::ZoomReset);
             }
         });
         match action {
             Some(AppAction::New) => self.new_tab(),
             Some(AppAction::Open) => self.open_dialog(),
             Some(AppAction::Save) => self.save_active(),
-            Some(AppAction::Find) => self.search_open = true,
+            Some(AppAction::SaveAs) => self.save_as_dialog(),
+            Some(AppAction::SaveAll) => self.save_all(),
+            Some(AppAction::CloseTab) => self.close_tab(self.active),
+            Some(AppAction::NextTab) => self.next_tab(true),
+            Some(AppAction::PrevTab) => self.next_tab(false),
+            Some(AppAction::Find) | Some(AppAction::Replace) => self.search_open = true,
             Some(AppAction::Quit) => self.ask_quit(ctx),
+            Some(AppAction::Cut) => self.cut_selection(),
+            Some(AppAction::Copy) => self.copy_selection(),
+            Some(AppAction::Paste) => self.paste_clipboard(),
+            Some(AppAction::Undo) => send_key(ctx, egui::Key::Z, egui::Modifiers::CTRL),
+            Some(AppAction::Redo) => send_key(ctx, egui::Key::Y, egui::Modifiers::CTRL),
+            Some(AppAction::SelectAll) => send_key(ctx, egui::Key::A, egui::Modifiers::CTRL),
+            Some(AppAction::ZoomIn) => {
+                let z = (ctx.zoom_factor() * 1.1).min(3.0);
+                ctx.set_zoom_factor(z);
+            }
+            Some(AppAction::ZoomOut) => {
+                let z = (ctx.zoom_factor() / 1.1).max(0.5);
+                ctx.set_zoom_factor(z);
+            }
+            Some(AppAction::ZoomReset) => ctx.set_zoom_factor(1.0),
+            Some(AppAction::ThemeLight) => {
+                self.config.theme = "light".into();
+                self.save_config();
+            }
+            Some(AppAction::ThemeDark) => {
+                self.config.theme = "dark".into();
+                self.save_config();
+            }
+            Some(AppAction::About) => self.show_about = true,
             None => {}
         }
 
@@ -444,7 +648,10 @@ impl eframe::App for App {
                         self.save_active();
                         ui.close();
                     }
-                    if ui.button(self.i18n.t("file_save_as")).clicked() {
+                    if ui
+                        .button(format!("{}\tCtrl+Maj+S", self.i18n.t("file_save_as")))
+                        .clicked()
+                    {
                         self.save_as_dialog();
                         ui.close();
                     }
@@ -461,6 +668,51 @@ impl eframe::App for App {
                         ui.close();
                     }
                 });
+                ui.menu_button(self.i18n.t("menu_edit"), |ui| {
+                    if ui
+                        .button(format!("{}\tCtrl+Z", self.i18n.t("edit_undo")))
+                        .clicked()
+                    {
+                        send_key(ctx, egui::Key::Z, egui::Modifiers::CTRL);
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{}\tCtrl+Y", self.i18n.t("edit_redo")))
+                        .clicked()
+                    {
+                        send_key(ctx, egui::Key::Y, egui::Modifiers::CTRL);
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui
+                        .button(format!("{}\tCtrl+X", self.i18n.t("edit_cut")))
+                        .clicked()
+                    {
+                        self.cut_selection();
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{}\tCtrl+C", self.i18n.t("edit_copy")))
+                        .clicked()
+                    {
+                        self.copy_selection();
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{}\tCtrl+V", self.i18n.t("edit_paste")))
+                        .clicked()
+                    {
+                        self.paste_clipboard();
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{}\tCtrl+A", self.i18n.t("edit_select_all")))
+                        .clicked()
+                    {
+                        send_key(ctx, egui::Key::A, egui::Modifiers::CTRL);
+                        ui.close();
+                    }
+                });
                 ui.menu_button(self.i18n.t("menu_search"), |ui| {
                     if ui
                         .button(format!("{}\tCtrl+F", self.i18n.t("search_find")))
@@ -469,17 +721,148 @@ impl eframe::App for App {
                         self.search_open = true;
                         ui.close();
                     }
-                });
-                ui.menu_button(self.i18n.t("menu_help"), |ui| {
-                    if ui.button(self.i18n.t("about")).clicked() {
-                        self.status_msg = format!(
-                            "{} — v{}",
-                            self.i18n.t("about_msg"),
-                            env!("CARGO_PKG_VERSION")
-                        );
+                    if ui
+                        .button(format!("{}\tCtrl+H", self.i18n.t("search_replace")))
+                        .clicked()
+                    {
+                        self.search_open = true;
                         ui.close();
                     }
                 });
+                ui.menu_button(self.i18n.t("menu_view"), |ui| {
+                    if ui
+                        .button(format!("{}\tCtrl++", self.i18n.t("view_zoom_in")))
+                        .clicked()
+                    {
+                        let z = (ctx.zoom_factor() * 1.1).min(3.0);
+                        ctx.set_zoom_factor(z);
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{}\tCtrl+-", self.i18n.t("view_zoom_out")))
+                        .clicked()
+                    {
+                        let z = (ctx.zoom_factor() / 1.1).max(0.5);
+                        ctx.set_zoom_factor(z);
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{}\tCtrl+0", self.i18n.t("view_zoom_reset")))
+                        .clicked()
+                    {
+                        ctx.set_zoom_factor(1.0);
+                        ui.close();
+                    }
+                    ui.separator();
+                    ui.label(self.i18n.t("view_theme"));
+                    if ui
+                        .selectable_label(
+                            self.config.theme == "light",
+                            self.i18n.t("view_theme_light"),
+                        )
+                        .clicked()
+                    {
+                        self.config.theme = "light".into();
+                        self.save_config();
+                        ui.close();
+                    }
+                    if ui
+                        .selectable_label(
+                            self.config.theme == "dark",
+                            self.i18n.t("view_theme_dark"),
+                        )
+                        .clicked()
+                    {
+                        self.config.theme = "dark".into();
+                        self.save_config();
+                        ui.close();
+                    }
+                });
+                ui.menu_button(self.i18n.t("menu_help"), |ui| {
+                    if ui.button(self.i18n.t("about_title")).clicked() {
+                        self.show_about = true;
+                        ui.close();
+                    }
+                });
+            });
+        });
+
+        // --- barre d'outils (icônes + infobulles, comme Notepad++) ---
+        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .button("🗎")
+                    .on_hover_text(self.i18n.t("tt_new"))
+                    .clicked()
+                {
+                    self.new_tab();
+                }
+                if ui
+                    .button("📂")
+                    .on_hover_text(self.i18n.t("tt_open"))
+                    .clicked()
+                {
+                    self.open_dialog();
+                }
+                if ui
+                    .button("💾")
+                    .on_hover_text(self.i18n.t("tt_save"))
+                    .clicked()
+                {
+                    self.save_active();
+                }
+                if ui
+                    .button("🖪")
+                    .on_hover_text(self.i18n.t("tt_save_all"))
+                    .clicked()
+                {
+                    self.save_all();
+                }
+                ui.separator();
+                if ui
+                    .button("↶")
+                    .on_hover_text(self.i18n.t("tt_undo"))
+                    .clicked()
+                {
+                    send_key(ctx, egui::Key::Z, egui::Modifiers::CTRL);
+                }
+                if ui
+                    .button("↷")
+                    .on_hover_text(self.i18n.t("tt_redo"))
+                    .clicked()
+                {
+                    send_key(ctx, egui::Key::Y, egui::Modifiers::CTRL);
+                }
+                ui.separator();
+                if ui
+                    .button("✂")
+                    .on_hover_text(self.i18n.t("tt_cut"))
+                    .clicked()
+                {
+                    self.cut_selection();
+                }
+                if ui
+                    .button("📋")
+                    .on_hover_text(self.i18n.t("tt_copy"))
+                    .clicked()
+                {
+                    self.copy_selection();
+                }
+                if ui
+                    .button("📄")
+                    .on_hover_text(self.i18n.t("tt_paste"))
+                    .clicked()
+                {
+                    self.paste_clipboard();
+                }
+                ui.separator();
+                if ui
+                    .button("🔍")
+                    .on_hover_text(self.i18n.t("tt_find"))
+                    .clicked()
+                {
+                    self.search_open = true;
+                }
             });
         });
 
@@ -506,14 +889,15 @@ impl eframe::App for App {
                         let mut to_close: Option<usize> = None;
                         for (i, name) in names.iter().enumerate() {
                             ui.horizontal(|ui| {
-                                if ui
+                                let resp = ui
                                     .selectable_label(i == self.active, name.as_str())
-                                    .clicked()
-                                {
+                                    .on_hover_text(self.i18n.t("close_tab"));
+                                if resp.clicked() {
                                     self.active = i;
                                     self.save_session();
                                 }
-                                if ui.small_button("×").clicked() {
+                                // clic milieu ou bouton × : fermer
+                                if resp.middle_clicked() || ui.small_button("×").clicked() {
                                     to_close = Some(i);
                                 }
                             });
@@ -521,7 +905,11 @@ impl eframe::App for App {
                         if let Some(i) = to_close {
                             self.close_tab(i);
                         }
-                        if ui.button("+").clicked() {
+                        if ui
+                            .button("+")
+                            .on_hover_text(self.i18n.t("tt_new"))
+                            .clicked()
+                        {
                             self.new_tab();
                         }
                     });
@@ -625,6 +1013,7 @@ impl eframe::App for App {
         // --- zone d'édition ---
         egui::CentralPanel::default().show(ctx, |ui| {
             let mut changed = false;
+            let mut sel_bytes = None;
             if let Some(tab) = self.tabs.get_mut(self.active) {
                 if tab.doc.read_only {
                     ui.label(format!("⚠ {}", self.i18n.t("readonly_large_file")));
@@ -648,13 +1037,17 @@ impl eframe::App for App {
                     tab.doc.modified = true;
                     changed = true;
                 }
-                let cursor_lc = output
-                    .state
-                    .cursor
-                    .char_range()
-                    .map(|cr| line_col_of(&tab.doc.text, cr.primary.index));
-                if let Some(lc) = cursor_lc {
-                    tab.cursor = Some(lc);
+                if let Some(cr) = output.state.cursor.char_range() {
+                    let lo = cr.primary.index.min(cr.secondary.index);
+                    let hi = cr.primary.index.max(cr.secondary.index);
+                    tab.cursor = Some(line_col_of(&tab.doc.text, cr.primary.index));
+                    sel_bytes = Some((
+                        char_to_byte(&tab.doc.text, lo),
+                        char_to_byte(&tab.doc.text, hi),
+                    ));
+                } else {
+                    tab.cursor = None;
+                    sel_bytes = None;
                 }
                 // Restauration du curseur issu de la session (premier rendu).
                 if let Some((line, col)) = tab.pending_cursor.take() {
@@ -672,23 +1065,26 @@ impl eframe::App for App {
                     ui.label("BlocNote");
                 });
             }
+            self.last_selection = sel_bytes;
             if changed {
                 self.save_session();
             }
         });
 
-        // --- barre d'état ---
+        // --- barre d'état (style Notepad++) ---
         egui::TopBottomPanel::bottom("statusbar").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                let (cursor, enc, eol, read_only, modified) = match self.tabs.get(self.active) {
+                let (cursor, enc, eol, read_only, modified, size) = match self.tabs.get(self.active)
+                {
                     Some(t) => (
                         t.cursor,
                         t.doc.encoding,
                         t.doc.eol,
                         t.doc.read_only,
                         t.doc.modified,
+                        t.doc.text.len(),
                     ),
-                    None => (None, TextEncoding::Utf8, Eol::Lf, false, false),
+                    None => (None, TextEncoding::Utf8, Eol::Lf, false, false, 0),
                 };
                 if let Some((l, c)) = cursor {
                     ui.label(
@@ -698,6 +1094,8 @@ impl eframe::App for App {
                             .replace("{col}", &(c + 1).to_string()),
                     );
                 }
+                ui.separator();
+                ui.label(format!("{} : {} o", self.i18n.t("file_size"), size));
                 ui.separator();
                 egui::ComboBox::from_id_salt("enc_sel")
                     .selected_text(format!("{} : {}", self.i18n.t("encoding"), enc.name()))
@@ -723,6 +1121,7 @@ impl eframe::App for App {
                             }
                         }
                     });
+                ui.label(self.i18n.t("ins"));
                 if read_only {
                     ui.label("🔒");
                 }
@@ -734,6 +1133,22 @@ impl eframe::App for App {
                 });
             });
         });
+
+        // --- fenêtre « À propos » ---
+        if self.show_about {
+            egui::Window::new(self.i18n.t("about_title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.label(format!("BlocNote v{}", env!("CARGO_PKG_VERSION")));
+                    ui.label(self.i18n.t("about_msg"));
+                    ui.label("Licence GPL-3.0 — 100 % local, aucun appel réseau.");
+                    if ui.button(self.i18n.t("ok")).clicked() {
+                        self.show_about = false;
+                    }
+                });
+        }
 
         // --- fenêtre modale de confirmation ---
         if self.confirm.is_some() {

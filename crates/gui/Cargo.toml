@@ -15,3 +15,4 @@ blocnote-core = { path = "../core" }
 egui = "0.33"
 eframe = "0.33"
 rfd = "0.15"
+arboard = "3"

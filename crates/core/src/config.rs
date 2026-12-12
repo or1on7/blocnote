@@ -24,6 +24,8 @@ pub struct Config {
     pub use_regex: bool,
     /// Langue de l'interface ("fr" ou "en").
     pub language: String,
+    /// Thème de l'interface ("light" ou "dark") — clair par défaut, façon Notepad++.
+    pub theme: String,
 }
 
 impl Default for Config {
@@ -35,6 +37,7 @@ impl Default for Config {
             case_sensitive_search: false,
             use_regex: false,
             language: "fr".to_string(),
+            theme: "light".to_string(),
         }
     }
 }
