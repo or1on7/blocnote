@@ -26,6 +26,8 @@ pub struct Config {
     pub language: String,
     /// Thème de l'interface ("light" ou "dark") — clair par défaut, façon Notepad++.
     pub theme: String,
+    /// Derniers fichiers ouverts (menu « Ouvrir récent »), plus récent en premier.
+    pub recent_files: Vec<PathBuf>,
 }
 
 impl Default for Config {
@@ -38,6 +40,7 @@ impl Default for Config {
             use_regex: false,
             language: "fr".to_string(),
             theme: "light".to_string(),
+            recent_files: Vec::new(),
         }
     }
 }
@@ -98,9 +101,26 @@ mod tests {
         assert!(mgr.load().is_none());
         let c = Config {
             language: "en".into(),
+            recent_files: vec![PathBuf::from("/tmp/a.py"), PathBuf::from("/tmp/b.json")],
             ..Default::default()
         };
         mgr.save(&c).unwrap();
-        assert_eq!(mgr.load().unwrap().language, "en");
+        let loaded = mgr.load().unwrap();
+        assert_eq!(loaded.language, "en");
+        assert_eq!(loaded.recent_files.len(), 2);
+    }
+
+    #[test]
+    fn old_config_without_recent_files_still_loads() {
+        // Un config.json ancien (sans le champ recent_files) doit charger avec la valeur par défaut.
+        let dir = env::temp_dir().join(format!("blocnote-config-old-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("config.json");
+        fs::write(&f, r#"{"autosave_interval_secs": 60}"#).unwrap();
+        let mgr = ConfigManager::with_file(f);
+        let c = mgr.load().unwrap();
+        assert_eq!(c.autosave_interval_secs, 60);
+        assert!(c.recent_files.is_empty());
+        assert!(c.restore_session);
     }
 }
