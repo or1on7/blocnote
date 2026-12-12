@@ -16,6 +16,8 @@
 - **Types de fichiers reconnus par extension** (py, json, c, c++, java, xml,
   html, css, js, ts, rs, …) : filtres proposés dans « Enregistrer sous… », extension
   ajoutée automatiquement si absente, type affiché dans la barre d'état.
+- **Coloration syntaxique** (syntect via egui_extras) selon le type du fichier,
+  thème clair/sombre suivant l'UI ; désactivée au-delà de 2 Mo pour la perf.
 - Recherche / remplacement (substring ou regex, dans l'onglet ou tous les onglets).
 - Encodages (UTF-8 par défaut, BOM détecté, UTF-16 LE/BE) et fins de ligne
   (LF / CRLF / CR) affichées et modifiables depuis la barre d'état.

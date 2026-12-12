@@ -19,7 +19,8 @@ pub use autosave::AutosaveManager;
 pub use config::{Config, ConfigManager};
 pub use document::{write_atomic, Document, DEFAULT_LARGE_FILE_THRESHOLD};
 pub use filetypes::{
-    default_extension, file_type_for_path, file_type_name_for_path, FileType, FILE_TYPES,
+    default_extension, file_type_for_path, file_type_name_for_path, syntax_name_for_path, FileType,
+    FILE_TYPES,
 };
 pub use search::{find_all, replace_all};
 pub use session::{Session, SessionManager, TabState};

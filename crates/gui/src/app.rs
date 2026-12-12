@@ -6,9 +6,13 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use blocnote_core::{
-    default_extension, file_type_name_for_path, find_all, replace_all, AutosaveManager, Config,
-    ConfigManager, Document, Eol, Session, SessionManager, TabState, TextEncoding, FILE_TYPES,
+    default_extension, file_type_name_for_path, find_all, replace_all, syntax_name_for_path,
+    AutosaveManager, Config, ConfigManager, Document, Eol, Session, SessionManager, TabState,
+    TextEncoding, FILE_TYPES,
 };
+
+/// Au-delà de cette taille, pas de coloration syntaxique (perf du rendu).
+const HIGHLIGHT_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 use crate::i18n::I18n;
 
@@ -1082,14 +1086,42 @@ impl eframe::App for App {
                 // Occuper toute la hauteur disponible : estimer le nombre de lignes.
                 let line_height = egui::TextStyle::Monospace.resolve(ui.style()).size + 4.0;
                 let rows = ((ui.available_height() / line_height).floor() as usize).max(10);
-                let output = egui::TextEdit::multiline(&mut tab.doc.text)
+                // Coloration syntaxique (syntect via egui_extras) selon le type du fichier.
+                let syntax = tab
+                    .doc
+                    .path
+                    .as_deref()
+                    .and_then(syntax_name_for_path)
+                    .unwrap_or("Plain Text");
+                let use_highlight = tab.doc.text.len() <= HIGHLIGHT_MAX_BYTES;
+                let font_size = egui::TextStyle::Monospace.resolve(ui.style()).size;
+                let code_theme = if self.config.theme == "dark" {
+                    egui_extras::syntax_highlighting::CodeTheme::dark(font_size)
+                } else {
+                    egui_extras::syntax_highlighting::CodeTheme::light(font_size)
+                };
+                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+                    let mut job = egui_extras::syntax_highlighting::highlight(
+                        ui.ctx(),
+                        ui.style(),
+                        &code_theme,
+                        buf.as_str(),
+                        syntax,
+                    );
+                    job.wrap.max_width = wrap;
+                    ui.fonts_mut(|f| f.layout_job(job))
+                };
+                let mut edit = egui::TextEdit::multiline(&mut tab.doc.text)
                     .font(egui::TextStyle::Monospace)
                     .code_editor()
                     .desired_width(f32::INFINITY)
                     .desired_rows(rows)
                     .lock_focus(true)
-                    .interactive(!read_only)
-                    .show(ui);
+                    .interactive(!read_only);
+                if use_highlight {
+                    edit = edit.layouter(&mut layouter);
+                }
+                let output = edit.show(ui);
                 if output.response.changed() {
                     tab.doc.modified = true;
                     changed = true;
