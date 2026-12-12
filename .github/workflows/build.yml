@@ -15,37 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Linux x86_64 : tests + lint + binaire release + AppImage (+ sha256)
+  # Linux x86_64 : TOUT dans le conteneur (Ubuntu 24.04, même image que le local
+  # Podman) : fmt + clippy + tests + build release + AppImage + sha256 + smoke test.
+  # Pourquoi : un binaire compilé sur le runner (glibc récente) ne tourne pas dans
+  # le conteneur 24.04, et appimagetool échoue sur le runner (FUSE/mksquashfs).
+  # Compiler dans le conteneur 24.04 garantit aussi la compatibilité glibc des AppImages.
   linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: fmt
-        run: cargo fmt --check
-      - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: tests
-        run: cargo test --workspace
-      - name: build release
-        run: cargo build --release
-      - name: AppImage (dans le conteneur de build, identique au local Podman)
+      - name: Build + tests + lint + AppImage dans le conteneur
         run: |
-          # Sur le runner, appimagetool échoue (sfs_mksquashfs / FUSE) ; dans le
-          # conteneur (APPIMAGE_EXTRACT_AND_RUN=1, appimagetool embarqué) ça marche.
           docker build -q -t blocnote-dev -f Containerfile .
           mkdir -p dist
           docker run --rm -v "$PWD":/workspace -w /workspace blocnote-dev bash -c '
             set -e
+            cargo fmt --check
+            cargo clippy --workspace --all-targets -- -D warnings
+            cargo test --workspace
+            cargo build --release
             bash packaging/linux/build_appdir.sh
             appimagetool AppDir dist/blocnote-x86_64.AppImage
             sha256sum dist/blocnote-x86_64.AppImage > dist/blocnote-x86_64.AppImage.sha256
             chmod +x dist/blocnote-x86_64.AppImage
             ./dist/blocnote-x86_64.AppImage --version   # smoke test CLI'
-          sudo chown -R "$(id -u):$(id -g)" dist AppDir
+          sudo chown -R "$(id -u):$(id -g)" dist AppDir target
       - uses: actions/upload-artifact@v7
         with:
           name: blocnote-linux-x64
