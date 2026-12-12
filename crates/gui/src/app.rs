@@ -240,6 +240,14 @@ impl App {
                         self.status_msg = self.i18n.t("status_recovered");
                     }
                 }
+                // Menu « Ouvrir récent » : le fichier ouvert passe en tête de liste.
+                if let Some(p) = &doc.path {
+                    let p = p.clone();
+                    self.config.recent_files.retain(|r| *r != p);
+                    self.config.recent_files.insert(0, p);
+                    self.config.recent_files.truncate(10);
+                    self.save_config();
+                }
                 let id = self.next_id;
                 self.next_id += 1;
                 self.tabs.push(Tab {
@@ -670,6 +678,25 @@ impl eframe::App for App {
                     {
                         self.open_dialog();
                         ui.close();
+                    }
+                    let recents = self.config.recent_files.clone();
+                    if !recents.is_empty() {
+                        ui.separator();
+                        ui.menu_button(self.i18n.t("recent_open"), |ui| {
+                            for p in &recents {
+                                if ui.button(p.display().to_string()).clicked() {
+                                    let p = p.clone();
+                                    self.open_path(p);
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
+                            if ui.button(self.i18n.t("recent_clear")).clicked() {
+                                self.config.recent_files.clear();
+                                self.save_config();
+                                ui.close();
+                            }
+                        });
                     }
                     if ui
                         .button(format!("{}\tCtrl+S", self.i18n.t("file_save")))
