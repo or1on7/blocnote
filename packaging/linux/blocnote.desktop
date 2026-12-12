@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=BlocNote
+Comment=Éditeur de texte simple, persistant et 100 % local
+Exec=blocnote
+Icon=blocnote
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;

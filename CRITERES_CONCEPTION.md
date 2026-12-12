@@ -35,7 +35,7 @@
 | Couche | Choix retenu | Justification |
 |---|---|---|
 | Langage / GUI | **Rust + egui** | 100 % Rust, cross-plateforme, binaire autonome (AppImage léger, ZIP Windows trivial), sûreté mémoire ; Slint en alternative si besoin d'un rendu plus « natif » |
-| Composant d'édition | `egui_code_editor` (v1) ; composant custom `ropey` + `syntect` en option | Léger et extensible ; `ropey` manipule efficacement les gros textes |
+| Composant d'édition | `egui::TextEdit` multiligne (v1, undo/redo intégré) ; `egui_code_editor` ou custom `ropey` + `syntect` en v1.1 | Léger ; les fichiers au-delà du seuil passent en lecture seule |
 | Build | **Cargo** (workspace `crates/`) | Standard Rust, cross-compilation possible, CI simple |
 | CI/CD | GitHub Actions | Builds Linux + Windows automatisés à chaque tag |
 | Distribution Linux | **AppImage** via `appimagetool` (ou AppImageBuilder) | Format demandé ; binaire Rust autonome = AppImage petit et fiable (toolchain éprouvé dans ce workspace, projet `screenshot`) |
@@ -77,7 +77,7 @@ crates/
 └── gui/             # binaire blocnote (egui) : fenêtre principale, onglets, boîtes de dialogue, barre de statut
 ```
 
-- `Document` : contenu (`ropey::Rope`), métadonnées (chemin, encodage, EOL), drapeau "modifié", pile undo/redo.
+- `Document` : contenu (`String` en v1, `ropey` prévu en v1.1 pour les très gros fichiers), métadonnées (chemin, encodage, EOL), drapeau "modifié" ; undo/redo assuré par le composant d'édition.
 - `SessionManager` : sérialisation/restauration de la session (`serde_json`).
 - `AutosaveManager` : timer d'autosauvegarde + récupération après crash.
 - `ConfigManager` : préférences utilisateur (JSON via le crate `dirs` : XDG / %APPDATA%).
@@ -140,7 +140,7 @@ crates/
 ├── Cargo.toml / Cargo.lock          # workspace
 ├── scripts/           # dev-shell.sh, test.sh, lint.sh, build-appimage.sh, check-image-freshness.sh
 ├── crates/
-│   ├── core/          # lib blocnote-core : Document (ropey), encodages, session, autosave, config (testable sans GUI)
+│   ├── core/          # lib blocnote-core : Document, encodages, session, autosave, config (testable sans GUI)
 │   └── gui/           # binaire blocnote (egui) : fenêtre principale, onglets, dialogues
 ├── resources/         # icônes, traductions (.ftl), thèmes
 ├── packaging/
@@ -169,7 +169,7 @@ crates/
 
 | Décision | Choix retenu |
 |---|---|
-| Stack | **Rust** — workspace Cargo (`core` lib + `gui` egui), composant d'édition `egui_code_editor` (v1) ; Qt 6/C++ évalué et écarté (voir `docs/03-comparaison-avec-rust.md`) |
+| Stack | **Rust** — workspace Cargo (`core` lib + `gui` egui, `egui::TextEdit` multiligne en v1) ; Qt 6/C++ évalué et écarté (voir `docs/03-comparaison-avec-rust.md`) |
 | Licence | **GPL-3.0** (fichier `LICENSE` à la racine du dépôt) |
 | Nom du logiciel | **BlocNote** — chemins de config en minuscules (`blocnote` sur Linux, `BlocNote` sur Windows) |
 | Périmètre v1 | Celui du §1, tel quel (MVP : multi-onglets, recherche/remplacement, encodages/EOL, persistance par défaut) |

@@ -1,0 +1,7 @@
+target
+.cargo-home
+dist
+AppDir
+.git
+*.AppImage
+*.sha256

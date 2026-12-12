@@ -85,10 +85,10 @@ Qt 6 / C++ est supérieur si :
 ## 4. Décision actée (2026-12-12)
 
 **Rust est retenu pour BlocNote** : workspace Cargo (`crates/core` + `crates/gui`),
-GUI **egui**, composant d'édition `egui_code_editor` (v1) avec `ropey` + `syntect`
-en option, AppImage via `appimagetool` (toolchain éprouvé dans ce workspace avec
-`screenshot`), **ZIP portable Windows** (critère exigé) + NSIS en option, environnement
-de dev en conteneur Podman rootless.
+GUI **egui** (`egui::TextEdit` multiligne en v1 ; `egui_code_editor` / `ropey` +
+`syntect` en v1.1), AppImage via `appimagetool` (toolchain éprouvé dans ce workspace
+avec `screenshot`), **ZIP portable Windows** (critère exigé) + NSIS en option,
+environnement de dev en conteneur Podman rootless.
 
 Motivations retenues : sûreté mémoire (cohérente avec « zéro perte de données »),
 binaire autonome (AppImage petit et fiable, ZIP Windows trivial), cross-compilation

@@ -90,26 +90,33 @@ testabilité.
 fermeture normale) ; la restauration de session peut surprendre — désactivable
 explicitement.
 
-## 4. Composant d'édition : `egui_code_editor` (v1), `ropey` + `syntect` en option
+## 4. Composant d'édition : `egui::TextEdit` multiligne en v1
 
-**Choix** : v1 sur `egui_code_editor` (éditeur texte pour egui) ; en option, un
-composant custom bâti sur `ropey` (structure de texte en corde, efficace pour les
-gros fichiers) + `syntect` (coloration syntaxique).
+**Choix** : v1 sur le `TextEdit` multiligne d'egui (undo/redo multi-niveaux intégré,
+police monospace via `.code_editor()`) ; en v1.1, `egui_code_editor` ou un composant
+custom bâti sur `ropey` (structure de texte en corde, efficace pour les gros
+fichiers) + `syntect` (coloration syntaxique).
 
 **Justification**
-- `egui_code_editor` fournit édition + coloration légère directement dans egui.
-- `ropey` gère les grands textes sans charger tout en mémoire de façon naïve,
-  ce qui aide le critère « 10 Mo ouvert en < 500 ms ».
-- Undo/redo multi-niveaux : fourni par le composant, ou empilé sur `core` (pile
-  d'états du `Document`).
+- En v1 « simple », le `TextEdit` d'egui suffit : édition, undo/redo, curseur exposé
+  (`response.cursor_range`) pour la barre d'état et la restauration de session.
+- Les gros fichiers sont bornés par le seuil lecture seule (§11), donc pas besoin
+  de `ropey` immédiatement.
+- Le contenu vit dans `core::Document` (`String` en v1), indépendant du widget :
+  on peut remplacer le composant d'édition sans toucher au noyau.
 
 **Alternative écartée** : porter `QPlainTextEdit` (Qt) — hors stack retenu.
 
 ## 5. Encodages et fins de ligne comme métadonnées du document
 
 **Choix** : UTF-8 sans BOM par défaut, détection du BOM, EOL détectée à l'ouverture,
-les deux affichées et convertibles depuis la barre d'état. Conversions via le crate
-**`encoding_rs`** (encodages complets, testés).
+les deux affichées et convertibles depuis la barre d'état. UTF-16 géré en `std`
+(`str::encode_utf16` / `String::from_utf16_lossy`).
+
+**Alternative écartée** : `encoding_rs` — son `Encoding::encode` suit le standard WHATWG :
+encoder avec le label « UTF-16BE » renvoie les octets ASCII tels quels pour un texte
+100 % ASCII (fast-path « borrowable »), ce qui corrompt silencieusement le fichier.
+Piège rencontré et documenté par un test de roundtrip.
 
 **Justification**
 - La plupart des pertes de données viennent d'un mauvais encodage ou d'une EOL
