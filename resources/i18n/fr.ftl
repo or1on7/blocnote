@@ -56,6 +56,7 @@ untitled = Sans titre
 encoding = Encodage
 line_col = Ln {line}, Col {col}
 file_size = Taille
+plain_text = Texte brut
 ins = INS
 about_title = À propos de BlocNote
 about_msg = Éditeur de texte simple, persistant et 100 % local.

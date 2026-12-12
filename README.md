@@ -13,6 +13,9 @@
   (`●` modifié), barre d'état (Ln/Col, taille, encodage, EOL), thèmes clair/sombre, zoom.
 - Onglets multiples, ouverture de fichiers (dialogue natif ou arguments CLI),
   couper/copier/coller via le presse-papiers système.
+- **Types de fichiers reconnus par extension** (py, json, c, c++, java, xml,
+  html, css, js, ts, rs, …) : filtres proposés dans « Enregistrer sous… », extension
+  ajoutée automatiquement si absente, type affiché dans la barre d'état.
 - Recherche / remplacement (substring ou regex, dans l'onglet ou tous les onglets).
 - Encodages (UTF-8 par défaut, BOM détecté, UTF-16 LE/BE) et fins de ligne
   (LF / CRLF / CR) affichées et modifiables depuis la barre d'état.

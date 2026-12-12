@@ -60,6 +60,7 @@ Tout ce qui suit est **activé par défaut** et désactivable uniquement par opt
 
 - **Onglets** : ouvrir/fermer (avec protection si modifié), réordonner par glisser-déposer, fermer tout, rouvrir le dernier fermé.
 - **Fichiers** : nouveau, ouvrir (dialogue natif + support des fichiers passés en argument en ligne de commande), enregistrer, enregistrer sous, enregistrer tout.
+- **Types de fichiers par extension** (py, json, c, c++, java, xml, html, css, js, …) : filtres dans « Enregistrer sous… », extension par défaut ajoutée si absente, type affiché dans la barre d'état.
 - **Recherche / remplacement** : dans le document courant (Ctrl+F / Ctrl+H), option expression régulière, recherche dans tous les onglets ouverts.
 - **Encodages** : UTF-8 par défaut (sans BOM), détection du BOM à l'ouverture, conversion et ré-encodage via le menu, encodage courant affiché dans la barre d'état.
 - **Fins de ligne** : détection à l'ouverture, affichage et conversion LF / CRLF / CR depuis la barre d'état.

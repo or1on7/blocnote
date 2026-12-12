@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use blocnote_core::{
-    find_all, replace_all, AutosaveManager, Config, ConfigManager, Document, Eol, Session,
-    SessionManager, TabState, TextEncoding,
+    default_extension, file_type_name_for_path, find_all, replace_all, AutosaveManager, Config,
+    ConfigManager, Document, Eol, Session, SessionManager, TabState, TextEncoding, FILE_TYPES,
 };
 
 use crate::i18n::I18n;
@@ -338,10 +338,40 @@ impl App {
         if self.tabs.is_empty() {
             return;
         }
-        let picked = rfd::FileDialog::new()
-            .set_file_name("sans-titre.txt")
-            .save_file();
-        if let Some(path) = picked {
+        let current_path = self.tabs[self.active].doc.path.clone();
+
+        // Filtres par type de fichier (comme Notepad++), nom par défaut adapté.
+        let mut dlg = rfd::FileDialog::new();
+        for ft in FILE_TYPES {
+            dlg = dlg.add_filter(
+                format!("{} (*.{})", ft.name, ft.extensions.join(", *.")),
+                ft.extensions,
+            );
+        }
+        let default_name = match &current_path {
+            Some(p) => p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "sans-titre.txt".to_string()),
+            None => format!(
+                "sans-titre.{}",
+                current_path
+                    .as_deref()
+                    .map(default_extension)
+                    .unwrap_or("txt")
+            ),
+        };
+        let picked = dlg.set_file_name(&default_name).save_file();
+        if let Some(mut path) = picked {
+            // Si l'utilisateur a tapé un nom sans extension, ajouter celle du type
+            // courant (ou .txt par défaut).
+            if path.extension().is_none() {
+                let ext = current_path
+                    .as_deref()
+                    .map(default_extension)
+                    .unwrap_or("txt");
+                path = path.with_extension(ext);
+            }
             let res = self.tabs[self.active].doc.save_as(&path);
             match res {
                 Ok(()) => {
@@ -1074,18 +1104,40 @@ impl eframe::App for App {
         // --- barre d'état (style Notepad++) ---
         egui::TopBottomPanel::bottom("statusbar").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                let (cursor, enc, eol, read_only, modified, size) = match self.tabs.get(self.active)
-                {
-                    Some(t) => (
-                        t.cursor,
-                        t.doc.encoding,
-                        t.doc.eol,
-                        t.doc.read_only,
-                        t.doc.modified,
-                        t.doc.text.len(),
-                    ),
-                    None => (None, TextEncoding::Utf8, Eol::Lf, false, false, 0),
-                };
+                let (cursor, enc, eol, read_only, modified, size, ftype) =
+                    match self.tabs.get(self.active) {
+                        Some(t) => {
+                            let name = t
+                                .doc
+                                .path
+                                .as_deref()
+                                .map(file_type_name_for_path)
+                                .unwrap_or("Texte");
+                            let name = if name == "Texte" {
+                                self.i18n.t("plain_text")
+                            } else {
+                                name.to_string()
+                            };
+                            (
+                                t.cursor,
+                                t.doc.encoding,
+                                t.doc.eol,
+                                t.doc.read_only,
+                                t.doc.modified,
+                                t.doc.text.len(),
+                                name,
+                            )
+                        }
+                        None => (
+                            None,
+                            TextEncoding::Utf8,
+                            Eol::Lf,
+                            false,
+                            false,
+                            0,
+                            self.i18n.t("plain_text"),
+                        ),
+                    };
                 if let Some((l, c)) = cursor {
                     ui.label(
                         self.i18n
@@ -1121,6 +1173,9 @@ impl eframe::App for App {
                             }
                         }
                     });
+                ui.separator();
+                ui.label(&ftype);
+                ui.separator();
                 ui.label(self.i18n.t("ins"));
                 if read_only {
                     ui.label("🔒");

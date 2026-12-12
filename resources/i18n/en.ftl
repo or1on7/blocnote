@@ -56,6 +56,7 @@ untitled = Untitled
 encoding = Encoding
 line_col = Ln {line}, Col {col}
 file_size = Size
+plain_text = Plain text
 ins = INS
 about_title = About BlocNote
 about_msg = A simple, persistent, 100% local text editor.
