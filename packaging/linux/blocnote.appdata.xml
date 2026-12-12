@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>blocnote</id>
+  <name>BlocNote</name>
+  <summary>Éditeur de texte simple, persistant et 100 % local</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>Éditeur de texte multi-plateforme (Linux / Windows) avec onglets, recherche et
+    remplacement, gestion des encodages et des fins de ligne, et persistance par défaut
+    (session restaurée + autosauvegarde). Aucun appel réseau.</p>
+  </description>
+  <launchable type="desktop-id">blocnote.desktop</launchable>
+  <url type="homepage">https://github.com/or1on7/blocnote</url>
+  <provides>
+    <binary>blocnote</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-12"/>
+  </releases>
+</component>
