@@ -36,7 +36,7 @@ jobs:
         run: |
           # appimagetool a besoin de FUSE pour assembler le squashfs sur le runner CI
           sudo apt-get update
-          sudo apt-get install -y libfuse2t64 fuse3 squashfs-tools
+          sudo apt-get install -y libfuse2t64 fuse3 squashfs-tools appstream
           bash packaging/linux/build_appdir.sh
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
           chmod +x appimagetool
