@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>com.or1on7.blocnote</id>
   <name>BlocNote</name>
-  <summary>Éditeur de texte simple, persistant et 100 % local</summary>
+  <summary>Simple, persistent, 100% local text editor</summary>
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <developer id="com.or1on7">
@@ -10,9 +10,9 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <description>
-    <p>Éditeur de texte multi-plateforme (Linux / Windows) avec onglets, recherche et
-    remplacement, gestion des encodages et des fins de ligne, et persistance par défaut
-    (session restaurée + autosauvegarde). Aucun appel réseau.</p>
+    <p>BlocNote is a multi-platform text editor (Linux / Windows) with tabs, search and
+    replace, encoding and line-ending handling, and persistence by default (session restore
+    plus autosave). No network calls.</p>
   </description>
   <launchable type="desktop-id">blocnote.desktop</launchable>
   <url type="homepage">https://github.com/or1on7/blocnote</url>
