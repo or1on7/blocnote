@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>blocnote</id>
+  <id>com.or1on7.blocnote</id>
   <name>BlocNote</name>
   <summary>Éditeur de texte simple, persistant et 100 % local</summary>
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-3.0-only</project_license>
+  <developer id="com.or1on7">
+    <name>or1on7</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
   <description>
     <p>Éditeur de texte multi-plateforme (Linux / Windows) avec onglets, recherche et
     remplacement, gestion des encodages et des fins de ligne, et persistance par défaut
